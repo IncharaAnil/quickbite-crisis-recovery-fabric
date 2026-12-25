@@ -1,0 +1,93 @@
+// =====================================================================
+// QuickBite Express - Crisis Recovery Analysis
+// Semantic model: sm_qb_star (Direct Lake, Microsoft Fabric)
+// All DAX measures used in the Power BI report rpt_quickbite
+// Author: Inchara Nagaraj
+// =====================================================================
+
+
+// ---------------------------------------------------------------------
+// Core KPIs (table: fact_orders)
+// ---------------------------------------------------------------------
+
+// Total number of orders
+Orders = COUNTROWS ( fact_orders )
+
+// Revenue per order = subtotal - discount + delivery fee, summed row by row
+Revenue =
+SUMX (
+    fact_orders,
+    fact_orders[subtotal_amount] - fact_orders[discount_amount] + fact_orders[delivery_fee]
+)
+
+// Share of orders that were cancelled
+Cancellation Rate % =
+DIVIDE (
+    CALCULATE ( [Orders], fact_orders[is_cancelled] = "Y" ),
+    [Orders]
+)
+
+// Share of orders delivered within the promised time (SLA met)
+SLA Compliance % =
+DIVIDE (
+    CALCULATE ( [Orders], fact_orders[SLA_Met] = "Y" ),
+    [Orders],
+    0
+)
+
+// Average actual delivery time in minutes
+Avg Delivery Time = AVERAGE ( fact_orders[actual_delivery_time_mins] )
+
+
+// ---------------------------------------------------------------------
+// Ratings (table: fact_ratings)
+// ---------------------------------------------------------------------
+
+// Average customer rating (1 to 5)
+Avg Rating = AVERAGE ( fact_ratings[rating] )
+
+
+// ---------------------------------------------------------------------
+// Pre-crisis vs crisis comparison (table: fact_orders)
+// Crisis starts on 1 June 2025 (Phase column built in the silver dataflow)
+// ---------------------------------------------------------------------
+
+Orders Pre-crisis = CALCULATE ( [Orders], fact_orders[Phase] = "Pre-crisis" )
+
+Orders Crisis = CALCULATE ( [Orders], fact_orders[Phase] = "Crisis" )
+
+// Percentage change in orders from pre-crisis to crisis
+Orders Change % =
+DIVIDE (
+    [Orders Crisis] - [Orders Pre-crisis],
+    [Orders Pre-crisis]
+)
+
+// Average orders per month in each phase (fair comparison: 5 months vs 4 months)
+Monthly Orders Pre-crisis = AVERAGEX ( VALUES ( dim_date[Month] ), [Orders Pre-crisis] )
+
+Monthly Orders Crisis = AVERAGEX ( VALUES ( dim_date[Month] ), [Orders Crisis] )
+
+
+// ---------------------------------------------------------------------
+// Share of total
+// ---------------------------------------------------------------------
+
+// Each city's share of all orders (ALL removes the city filter for the denominator)
+Orders Share % =
+DIVIDE (
+    [Orders],
+    CALCULATE ( [Orders], ALL ( dim_restaurant[city] ) )
+)
+
+
+// ---------------------------------------------------------------------
+// Field parameter (created with New parameter > Fields)
+// Lets the user switch the page 1 trend chart between three metrics
+// ---------------------------------------------------------------------
+
+Metric Choice = {
+    ( "Orders", NAMEOF ( [Orders] ), 0 ),
+    ( "Revenue", NAMEOF ( [Revenue] ), 1 ),
+    ( "Avg Rating", NAMEOF ( [Avg Rating] ), 2 )
+}
